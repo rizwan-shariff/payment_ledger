@@ -1,0 +1,13 @@
+# Project Rules
+- Follow `SPEC.md` strictly. Do not invent features or add unlisted dependencies.
+- At the start of every session, read `SPEC.md` and `PROGRESS.md` (if present).
+- Host OS is Windows 11 with PowerShell 5.1. All `.ps1` scripts must work in PowerShell 5.1.
+- Never commit directly to `main`. Use one branch and one GitHub PR (`gh pr create` / `gh pr merge --squash --delete-branch`) per phase as specified in Section 12 of `SPEC.txt`.
+- Before opening a PR for any phase, run `./mvnw verify` and invoke `@reviewer` to inspect the diff against `main`.
+- Never claim tests, Docker builds, k6 runs, or crash tests passed unless you actually executed them and observed the output.
+- Phase order override: Docker is deferred to Phase 4. Phases 1-3 must NOT require Docker Desktop; they use GitHub Actions `services: postgres:18` (CI) and a local PostgreSQL 18 `ledger_test` database configured via `DB_URL`, `DB_USER`, `DB_PASSWORD` env vars.
+- Phase 1: Bootstrap & CI (Maven wrapper, Spring Boot 4.2.x, `.gitattributes`, `/actuator/health` smoke test, `ci.yml`).
+- Phase 2: Schema & Accounts (Flyway, triggers, `scripts/verify.sql`, Account endpoints, local PostgreSQL 18 integration tests).
+- Phase 3: Transfer Engine & Concurrency Tests (transfer algorithm, idempotency, strict Jackson validation, `ProblemDetail`, all 9 tests, `scripts/demo.ps1` against `.\mvnw.cmd spring-boot:run`).
+- Phase 4: Dockerization, Load & Crash Testing (Dockerfile, docker-compose.yml, Testcontainers profile/switch, `load/transfer.js`, `scripts/crash-test.ps1`). Pause before Phase 4 if Docker Desktop is not running and ask the user to start it.
+- Phase 5: README & v1.0.0 Release.
