@@ -15,4 +15,11 @@ Docker is deferred to Phase 4. Phases 1-3 run without Docker Desktop:
 | Phase 5: Documentation & v1.0.0 Release | #5 |
 
 ## Completed Phases
-_None yet._
+
+### Phase 1: Bootstrap & CI — PR #6 (Closes #1)
+- Maven wrapper (Maven 3.9.9), Spring Boot 4.2.1 parent, Java 25.
+- Spring MVC + Actuator health endpoint and `HealthSmokeTest` real HTTP smoke test.
+- `.gitattributes` LF rules, `.gitignore`, CI workflow with `services: postgres:18`.
+- Commands run:
+  - `.\mvnw.cmd -B verify` (JAVA_HOME = JDK 25) -> `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0` (`HealthSmokeTest`), `BUILD SUCCESS`.
+- Reviewer verdict: `APPROVED` (no CRITICAL/HIGH/MEDIUM findings).
