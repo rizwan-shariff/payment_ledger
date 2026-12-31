@@ -39,7 +39,7 @@ public class TransferController {
                 || request.amountPaise() == null) {
             throw ApiException.badRequest("fromAccountId, toAccountId and amountPaise are required integers");
         }
-        if (request.fromAccountId() == request.toAccountId()) {
+        if (request.fromAccountId().longValue() == request.toAccountId().longValue()) {
             throw ApiException.badRequest("fromAccountId and toAccountId must be different accounts");
         }
         if (request.amountPaise() <= 0) {

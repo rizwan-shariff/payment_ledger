@@ -64,9 +64,18 @@ function Invoke-Api {
     catch {
         $webResponse = $_.Exception.Response
         if ($null -eq $webResponse) { throw }
-        $reader = New-Object System.IO.StreamReader($webResponse.GetResponseStream())
-        $content = $reader.ReadToEnd()
-        $reader.Close()
+        $content = $null
+        if ($null -ne $_.ErrorDetails -and $_.ErrorDetails.Message) {
+            $content = $_.ErrorDetails.Message
+        }
+        if (-not $content) {
+            $stream = $webResponse.GetResponseStream()
+            if ($null -ne $stream) {
+                $reader = New-Object System.IO.StreamReader($stream)
+                $content = $reader.ReadToEnd()
+                $reader.Close()
+            }
+        }
         return @{ Status = [int]$webResponse.StatusCode; Body = $content; Headers = $webResponse.Headers }
     }
 }
@@ -182,6 +191,7 @@ try {
         amountPaise   = 25001
     }
     Write-Host ("HTTP " + $conflict.Status)
+    if ($conflict.Status -ne 422) { throw "Expected HTTP 422 for a reused key with a different body, got $($conflict.Status)" }
     Show-Json $conflict.Body
 
     Write-Step "6. Show current balances" "GET /accounts/{id} for Alice, Bob and SYSTEM."

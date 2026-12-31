@@ -218,6 +218,27 @@ class TransferApiTest extends AbstractIntegrationTest {
         assertThat(verifySqlViolations()).isEmpty();
     }
 
+    @Test
+    void sameAccountIsRejectedBeforeTransactionEvenForIdsAboveLongCache() throws Exception {
+        // Force the next account id above 127 so boxed Long reference equality would fail.
+        jdbc.sql("SELECT setval(pg_get_serial_sequence('accounts', 'id'), 200, true)").query(Long.class).single();
+        long largeId = createAccount("Large Id");
+        assertThat(largeId).isGreaterThan(127L);
+        seedTransfer(1L, largeId, 500L, "seed-large-id");
+
+        String key = "same-account-large-id";
+        HttpResponse<String> response = transfer(key, largeId, largeId, 10L);
+
+        assertProblem(response, 400);
+        assertThat(response.headers().firstValue("Idempotent-Replayed")).isEmpty();
+        assertThat(jdbc.sql("SELECT count(*) FROM idempotency_keys WHERE key = :key")
+                .param("key", key).query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM transfers WHERE idempotency_key = :key")
+                .param("key", key).query(Long.class).single()).isZero();
+        assertThat(balance(largeId)).isEqualTo(500L);
+        assertThat(verifySqlViolations()).isEmpty();
+    }
+
     private HttpResponse<String> transfer(String key, long from, long to, long amountPaise) throws Exception {
         String body = "{\"fromAccountId\":" + from
                 + ",\"toAccountId\":" + to
