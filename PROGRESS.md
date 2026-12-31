@@ -43,3 +43,30 @@ Docker is deferred to Phase 4. Phases 1-3 run without Docker Desktop:
 - Commands run and observed results:
   - `.\mvnw.cmd -B verify` (JAVA_HOME=JDK 25, local PostgreSQL 18 `ledger_test`) -> `Tests run: 23, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
   - `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1 -StepDelaySeconds 0` -> exit 0; `HTTP 201, Idempotent-Replayed: true`, "Response body identical to original: True", `HTTP 422` with ProblemDetail `"Idempotency-Key was already used with a different request"`, `PASS: verify.sql returned 0 rows - no invariant violations.`
+
+### Phase 4: Dockerization, Load & Crash Testing — PR #9 (Closes #4)
+- Multi-stage `Dockerfile` (`maven:3.9-eclipse-temurin-25-alpine` build -> `eclipse-temurin:25-jre-alpine` runtime, non-root `ledger` user, `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75.0`, `wget` healthcheck), `.dockerignore`, `docker-compose.yml`:
+  - `postgres`: `postgres:18`, volume mounted at `/var/lib/postgresql`, `mem_limit: 1g`, `pg_isready` healthcheck, host port `5433:5432` (avoid clashing with local PostgreSQL on 5432).
+  - `app`: build from Dockerfile, port `8080:8080`, `mem_limit: 512m`, `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75.0`, waits for postgres healthy, wget healthcheck.
+  - `app2`: optional profile `ha`, port `8081:8080`, `mem_limit: 512m`, same env/healthcheck.
+- Testcontainers switch: `pom.xml` adds `testcontainers-junit-jupiter` and `testcontainers-postgresql` (versions from Spring Boot BOM 2.0.5) plus Maven profile `testcontainers` (`-Ptestcontainers`) that sets `testcontainers=true` and `user.timezone=UTC` for the test JVM. `AbstractIntegrationTest` starts one shared `postgres:18` container when that flag is set and overrides the datasource via `@DynamicPropertySource`. Default runs (local PG / CI `services: postgres:18`) are unchanged. UTC is needed because the `postgres:18` image rejects the host JVM's legacy `Asia/Calcutta` zone name at connection startup.
+- `load/transfer.js`: k6 script, pinned `grafana/k6:0.57.0`; default 50 VUs for 60s, 200 accounts, hot set = 1% (2 accounts) receives 80% of traffic, 20% spread over the other 198 accounts; unique `Idempotency-Key` per iteration.
+- `scripts/crash-test.ps1` (PowerShell 5.1): starts Compose stack, funds accounts, runs 4 background HTTP workers retrying unanswered requests with the SAME key (bounded per-request deadline, 5s request timeout), runs `docker compose kill app` mid-load, restarts with `docker compose up -d app`, waits for health, then compares client successful keys with DB transfers and runs `verify.sql` via psql inside the postgres container.
+- Commands run and observed results:
+  - `docker compose up -d --build` -> `ledger-postgres-1` healthy, `ledger-app-1` started; `curl.exe -s http://localhost:8080/actuator/health` -> `{"groups":["liveness","readiness"],"status":"UP"}`; `docker stats --no-stream` -> app 166.9MiB / 512MiB, postgres 72.95MiB / 1GiB.
+  - `docker run --rm -v "C:\Users\Rehan Shariff  S M\Desktop\ledger\load:/scripts" -e BASE_URL=http://host.docker.internal:8080 -e VUS=50 -e DURATION=60s -e ACCOUNTS=200 grafana/k6:0.57.0 run /scripts/transfer.js` ->
+    - `checks`: 100.00% (16530 out of 16530 "transfer accepted (201)")
+    - `http_req_failed`: 0.00% (0 out of 16930)
+    - `http_reqs`: 16930, 265.34/s (includes 400 setup requests: 200 account creations + 200 deposits)
+    - `iterations`: 16530, 259.07/s
+    - `http_req_duration`: avg 177.33ms, p(50) 158.42ms, p(95) 330.2ms, p(99) 423.84ms, max 690.65ms
+  - `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\crash-test.ps1` (defaults: 4 workers, 20s load, kill after 8s; run id 20261231140031909) ->
+    - Client logical requests: 2390; retries (same key): 74; unique successful keys: 2390
+    - DB transfers for run: 2390; DB stored 201 keys for run: 2390
+    - `verify.sql` returned 0 rows; PASS line: `2390 unique successful keys == 2390 stored transfers; verify.sql returned 0 rows; 74 retries used the same Idempotency-Key.`
+  - Multi-instance check with `docker compose --profile ha up -d app2` (app on 8080, app2 on 8081, temporary script in `target/` not committed):
+    - Same key sent to instance 1 then instance 2 -> `HTTP 201 replayed=False` then `HTTP 201 replayed=True identicalBody=True`; same key + different body on instance 2 -> `HTTP 422`.
+    - 100 concurrent bidirectional transfers alternating between 8080 and 8081 -> 0 failures; final balances alice=900, bob=1100 as expected; `verify.sql` output 0 lines.
+  - `.\mvnw.cmd -B verify` (local PostgreSQL 18 `ledger_test`) -> `Tests run: 23, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
+  - `.\mvnw.cmd -B verify -Ptestcontainers` (Testcontainers `postgres:18`) -> `Tests run: 23, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
+- Reviewer verdict: `APPROVED` (no CRITICAL/HIGH findings; 5 LOW observations accepted without code change: probabilistic 80/20 traffic split and `ACCOUNTS=1` edge, health/stats figures not captured to file, timezone/flag only in the Maven profile, crash-test leaves stack running, shared Testcontainer reaped by Ryuk).

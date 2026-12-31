@@ -5,7 +5,7 @@ spring:
 server:
   tomcat:
     # Let the 1,000-request concurrency test open one real HTTP connection per request.
-    accept-count: 1000
-    max-connections: 2000
+    accept-count: 4096
+    max-connections: 4096
     threads:
       max: 1000
