@@ -69,3 +69,4 @@ Docker is deferred to Phase 4. Phases 1-3 run without Docker Desktop:
     - 100 concurrent bidirectional transfers alternating between 8080 and 8081 -> 0 failures; final balances alice=900, bob=1100 as expected; `verify.sql` output 0 lines.
   - `.\mvnw.cmd -B verify` (local PostgreSQL 18 `ledger_test`) -> `Tests run: 23, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
   - `.\mvnw.cmd -B verify -Ptestcontainers` (Testcontainers `postgres:18`) -> `Tests run: 23, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
+- Reviewer verdict: `APPROVED` (no CRITICAL/HIGH findings; 5 LOW observations accepted without code change: probabilistic 80/20 traffic split and `ACCOUNTS=1` edge, health/stats figures not captured to file, timezone/flag only in the Maven profile, crash-test leaves stack running, shared Testcontainer reaped by Ryuk).
