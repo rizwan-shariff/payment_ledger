@@ -22,4 +22,14 @@ Docker is deferred to Phase 4. Phases 1-3 run without Docker Desktop:
 - `.gitattributes` LF rules, `.gitignore`, CI workflow with `services: postgres:18`.
 - Commands run:
   - `.\mvnw.cmd -B verify` (JAVA_HOME = JDK 25) -> `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0` (`HealthSmokeTest`), `BUILD SUCCESS`.
+- Reviewer verdict: `APPROVED` (no CRITICAL/HIGH/MEDIUM findings). CI `verify` passed; squash-merged as `2901ca8`.
+
+### Phase 2: Schema & Accounts — PR #7 (Closes #2)
+- Flyway `V1__schema.sql` (four tables, constraints, FKs, indexes), `V2__triggers.sql` (deferred two-entry/zero-sum constraint triggers, UPDATE/DELETE immutability triggers), `V3__seed_system_account.sql` (SYSTEM id 1, `allow_negative=true`).
+- `scripts/verify.sql` covering all five invariants.
+- Account endpoints: `POST /accounts`, `GET /accounts/{id}`, `GET /accounts/{id}/entries` (page default 0, size default 20 max 100, `created_at DESC, id DESC`) with `ProblemDetail` errors.
+- Tests added: `SchemaAndTriggersTest` (6), `AccountApiTest` (5); real PostgreSQL 18 local `ledger_test`, Flyway clean+migrate per test.
+- Commands run and observed results:
+  - `.\mvnw.cmd -B verify` (JAVA_HOME=JDK 25, `DB_URL=jdbc:postgresql://localhost:5432/ledger_test`, `DB_USER=ledger`, `DB_PASSWORD=ledger`) -> `Tests run: 12, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
+  - `psql -h localhost -U ledger -d ledger_test -v ON_ERROR_STOP=1 -tA -f scripts/verify.sql` -> exit 0, 0 output lines.
 - Reviewer verdict: `APPROVED` (no CRITICAL/HIGH/MEDIUM findings).
