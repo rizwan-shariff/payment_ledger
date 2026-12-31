@@ -1,0 +1,11 @@
+.git
+.github
+.mvn
+.opencode
+target
+load/results
+*.log
+README.md
+PROGRESS.md
+SPEC.md
+AGENTS.md
