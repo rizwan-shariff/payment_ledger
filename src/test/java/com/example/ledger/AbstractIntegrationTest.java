@@ -16,18 +16,48 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Base for integration tests that exercise the real HTTP API and a real
  * PostgreSQL database. Every test starts from a freshly migrated schema.
+ *
+ * <p>By default tests connect to the local PostgreSQL 18 database configured
+ * by {@code DB_URL}, {@code DB_USER} and {@code DB_PASSWORD} (these default to
+ * {@code ledger_test} with user/password {@code ledger}). Running Maven with
+ * {@code -Dtestcontainers=true} starts a real {@code postgres:18} Testcontainer
+ * instead and points the application at it.</p>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 public abstract class AbstractIntegrationTest {
+
+    private static final boolean USE_TESTCONTAINERS = Boolean.getBoolean("testcontainers");
+    private static final PostgreSQLContainer POSTGRES;
+
+    static {
+        if (USE_TESTCONTAINERS) {
+            POSTGRES = new PostgreSQLContainer("postgres:18");
+            POSTGRES.start();
+        } else {
+            POSTGRES = null;
+        }
+    }
+
+    @DynamicPropertySource
+    static void datasourceProperties(DynamicPropertyRegistry registry) {
+        if (POSTGRES != null) {
+            registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+            registry.add("spring.datasource.username", POSTGRES::getUsername);
+            registry.add("spring.datasource.password", POSTGRES::getPassword);
+        }
+    }
 
     protected static final JsonMapper JSON = JsonMapper.builder().build();
     private static final HttpClient HTTP = HttpClient.newHttpClient();
