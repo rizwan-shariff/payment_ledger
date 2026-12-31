@@ -33,3 +33,13 @@ Docker is deferred to Phase 4. Phases 1-3 run without Docker Desktop:
   - `.\mvnw.cmd -B verify` (JAVA_HOME=JDK 25, `DB_URL=jdbc:postgresql://localhost:5432/ledger_test`, `DB_USER=ledger`, `DB_PASSWORD=ledger`) -> `Tests run: 12, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
   - `psql -h localhost -U ledger -d ledger_test -v ON_ERROR_STOP=1 -tA -f scripts/verify.sql` -> exit 0, 0 output lines.
 - Reviewer verdict: `APPROVED` (no CRITICAL/HIGH/MEDIUM findings).
+
+### Phase 3: Transfer Engine & Concurrency Tests — PR #8 (Closes #3)
+- `TransferService` follows SPEC Section 6 exactly: SHA-256 canonical hash, `INSERT ... ON CONFLICT DO NOTHING` claim, replay with `Idempotent-Replayed: true`, ascending-id `SELECT ... FOR UPDATE`, stored 404/422 rejections committed with no money moved, 201 response stored before commit, HTTP response sent only after commit; unexpected errors roll back everything.
+- `POST /transfers` and `GET /transfers/{id}`; strict Jackson `accept-float-as-int: false` rejects `10.5` with 400; `ProblemDetail` for 400/404/405/415/422/500.
+- `scripts/demo.ps1` (PowerShell 5.1) runs against `.\mvnw.cmd spring-boot:run`: creates accounts, deposits from SYSTEM, transfers, replays same key, shows 422 for same key + different body, prints entries, runs `verify.sql`, stops app.
+- Tests added: `TransferApiTest` (6), `TransferConcurrencyTest` (4), `TransferRollbackTest` (1, Mockito spy on real `IdempotencyRepository` forcing failure after entries/balances are written). All 9 SPEC Section 8 tests covered; concurrency tests use real virtual threads + latch against real HTTP server and PostgreSQL.
+- Reviewer round 1 found HIGH boxed-`Long` `==` same-account bug for ids > 127; fixed in `e120e09` with value comparison + regression test; medium demo error-body display and low handler/logging findings also fixed. Round 2 verdict: `APPROVED`.
+- Commands run and observed results:
+  - `.\mvnw.cmd -B verify` (JAVA_HOME=JDK 25, local PostgreSQL 18 `ledger_test`) -> `Tests run: 23, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
+  - `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1 -StepDelaySeconds 0` -> exit 0; `HTTP 201, Idempotent-Replayed: true`, "Response body identical to original: True", `HTTP 422` with ProblemDetail `"Idempotency-Key was already used with a different request"`, `PASS: verify.sql returned 0 rows - no invariant violations.`
