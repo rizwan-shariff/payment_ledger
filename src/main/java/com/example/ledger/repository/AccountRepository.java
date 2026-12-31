@@ -44,6 +44,18 @@ public class AccountRepository {
                 .single();
     }
 
+    public Optional<Account> findByIdForUpdate(long id) {
+        return jdbc.sql("""
+                        SELECT id, owner_name, balance, allow_negative, created_at
+                          FROM accounts
+                         WHERE id = :id
+                           FOR UPDATE
+                        """)
+                .param("id", id)
+                .query(ACCOUNT_MAPPER)
+                .optional();
+    }
+
     public Optional<Account> findById(long id) {
         return jdbc.sql("""
                         SELECT id, owner_name, balance, allow_negative, created_at
