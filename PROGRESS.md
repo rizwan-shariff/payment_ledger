@@ -70,3 +70,10 @@ Docker is deferred to Phase 4. Phases 1-3 run without Docker Desktop:
   - `.\mvnw.cmd -B verify` (local PostgreSQL 18 `ledger_test`) -> `Tests run: 23, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
   - `.\mvnw.cmd -B verify -Ptestcontainers` (Testcontainers `postgres:18`) -> `Tests run: 23, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
 - Reviewer verdict: `APPROVED` (no CRITICAL/HIGH findings; 5 LOW observations accepted without code change: probabilistic 80/20 traffic split and `ACCOUNTS=1` edge, health/stats figures not captured to file, timezone/flag only in the Maven profile, crash-test leaves stack running, shared Testcontainer reaped by Ryuk).
+- CI `verify` passed; squash-merged as `40b864b`.
+
+### Phase 5: README & v1.0.0 Release — PR #10 (Closes #5)
+- `README.md`: architecture, data model, detailed locking/deadlock-avoidance and idempotency explanation, transaction boundaries, database-level protections, integer-only money, API table with PowerShell examples, how to run (Docker Compose + local PostgreSQL), tests, demo, configuration, repository layout, limitations.
+- Only real measured numbers from the Phase 4 runs are quoted: k6 (16,530 transfer iterations at 259.07/s, 16,930 HTTP requests at 265.34/s including setup, 100% checks, 0.00% error rate, avg 177.33 ms / p50 158.42 ms / p95 330.20 ms / p99 423.84 ms), crash test (2,390 unique keys == 2,390 transfers, 74 same-key retries, `verify.sql` 0 rows), and the two-instance check (cross-instance replay/422, 100 bidirectional transfers 0 failures, balances 900/1100).
+- Reviewer verdict: `APPROVED` (no CRITICAL/HIGH/MEDIUM findings). Three LOW wording-precision suggestions applied to README: retry count described as retry attempts during the kill/restart window; multi-instance `GET /transfers/{id}` described as HTTP 200 check (body asserted in `TransferApiTest`); `verify.sql` checks described as run after the crash test and separately after the multi-instance check, with no claim of a separate post-k6 invocation.
+- PR #10 squash-merged to `main`; annotated tag `v1.0.0` and GitHub Release `v1.0.0` published from the merged commit.
