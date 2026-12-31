@@ -38,7 +38,7 @@ The service moves money between accounts so that money is never lost, created, o
 4. One idempotency key creates at most one transfer.
 5. Every transfer has exactly two ledger entries.
 
-These hold after every test, the load test, the crash test, and the two-instance check described below.
+These hold after every test and after the crash test. `scripts/verify.sql` also returned zero rows when run directly against the Compose database after the load and multi-instance runs (the crash test ran later against that same database, so its check covered the data those runs had created as well).
 
 ---
 
@@ -358,7 +358,7 @@ verify.sql returned 0 rows.
 PASS: 2390 unique successful keys == 2390 stored transfers; verify.sql returned 0 rows; 74 retries used the same Idempotency-Key.
 ```
 
-The 74 retried requests were in flight when the app was killed; each one either had not committed (rolled back by PostgreSQL, then succeeded on retry) or had committed (replayed from `idempotency_keys`). In both cases exactly one transfer exists per successful key, and the invariant script reports zero violations.
+The client made 74 retry attempts for unanswered requests during the kill/restart window (a request that was still unanswered after the restart could be retried more than once, so this counts attempts, not distinct keys). For each unanswered request, either the transaction had not committed — PostgreSQL rolled it back, so the retry created the transfer — or it had already committed, so the retry was replayed from `idempotency_keys`. In both cases exactly one transfer exists per successful key, and the invariant script reports zero violations.
 
 ---
 
@@ -376,8 +376,9 @@ On **2026-12-31** the following was executed against `app` (8080) and `app2` (80
   - 8080 → `HTTP 201`, `Idempotent-Replayed` absent.
   - 8081 → `HTTP 201`, `Idempotent-Replayed: true`, **identical response body**.
 - Same key with a different amount sent to 8081 → `HTTP 422` (`ProblemDetail`).
-- `GET /transfers/{id}` on the other instance returned the same transfer with its two entries.
-- **100 concurrent bidirectional transfers** (20 PowerShell background workers × 5 requests, alternating direction and alternating between 8080 and 8081) → **0 failures**; final balances Alice `900` and Bob `1100` matched expectations; `verify.sql` against the Compose database returned **0 rows**.
+- `GET /transfers/{id}` on the other instance returned `HTTP 200` (the full transfer-with-two-entries body is asserted by `TransferApiTest`).
+- **100 concurrent bidirectional transfers** (20 PowerShell background workers × 5 requests, alternating direction and alternating between 8080 and 8081) → **0 failures**; final balances Alice `900` and Bob `1100` matched expectations.
+- `verify.sql` was run separately against the Compose database after this check and returned **0 rows**.
 
 ---
 
